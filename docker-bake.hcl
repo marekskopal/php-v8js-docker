@@ -25,9 +25,17 @@ variable "PLATFORMS" {
 
 # Which PHP minor is considered "current" — gets the bare :latest and :<php>
 # convenience tags. Bump this when a new PHP minor is added.
-variable "LATEST_PHP" { default = "8.5" }
+variable "LATEST_PHP" { default = "8.6" }
 
 variable "PHP_VERSIONS" {
+  default = ["8.4", "8.5", "8.6"]
+}
+
+# PHP minors that still have a separate upstream `php:<v>-zts-*` base. From
+# 8.6 on every official php image is thread-safe (cli/fpm/apache included)
+# and the `zts` tags are gone, so 8.6+ must NOT be added here — use the
+# regular variants instead.
+variable "PHP_ZTS_VERSIONS" {
   default = ["8.4", "8.5"]
 }
 
@@ -135,11 +143,11 @@ target "debian-apache" {
 
 # Thread-safe (ZTS) build. The ext-builder compiles v8js on the matching `zts`
 # PHP base via BUILDER_VARIANT so the .so loads into a ZTS runtime (e.g.
-# FrankenPHP, which embeds a ZTS PHP). cli/fpm/apache stay NTS.
+# FrankenPHP, which embeds a ZTS PHP). cli/fpm/apache stay NTS (up to 8.5).
 target "debian-zts" {
   inherits = ["_debian"]
   name     = "debian-zts-${replace(php, ".", "")}"
-  matrix   = { php = PHP_VERSIONS }
+  matrix   = { php = PHP_ZTS_VERSIONS }
   args = {
     PHP_VERSION     = php
     PHP_VARIANT     = "zts"
@@ -179,7 +187,7 @@ target "alpine-fpm" {
 target "alpine-zts" {
   inherits = ["_alpine"]
   name     = "alpine-zts-${replace(php, ".", "")}"
-  matrix   = { php = PHP_VERSIONS }
+  matrix   = { php = PHP_ZTS_VERSIONS }
   args = {
     PHP_VERSION     = php
     PHP_VARIANT     = "zts"

@@ -19,6 +19,9 @@
 #                        Alpine (Node's V8) → leave empty.
 #   V8JS_LDFLAGS_EXTRA   extra LDFLAGS appended after the defaults.
 #   INI_DIR              php conf.d directory for the loader file.
+#   V8JS_PATCH_DIR       directory of *.patch files applied (in name order)
+#                        on top of V8JS_REF. Default /usr/local/share/v8js-patches;
+#                        a missing or empty directory is fine.
 
 # Plain `set -eu` — pipefail isn't portable to dash (Debian /bin/sh).
 set -eu
@@ -28,6 +31,7 @@ V8_PREFIX="${V8_PREFIX:-}"
 V8JS_CPPFLAGS="${V8JS_CPPFLAGS:-}"
 V8JS_LDFLAGS_EXTRA="${V8JS_LDFLAGS_EXTRA:-}"
 INI_DIR="${INI_DIR:-/usr/local/etc/php/conf.d}"
+V8JS_PATCH_DIR="${V8JS_PATCH_DIR:-/usr/local/share/v8js-patches}"
 
 src_dir="$(mktemp -d)"
 trap 'rm -rf "$src_dir"' EXIT
@@ -35,6 +39,15 @@ trap 'rm -rf "$src_dir"' EXIT
 git clone --depth=50 https://github.com/phpv8/v8js.git "$src_dir"
 cd "$src_dir"
 git checkout "$V8JS_REF"
+
+# Local fixes not yet merged upstream (see patches/README.md). `git apply`
+# fails the build if a patch no longer applies, e.g. after a V8JS_REF bump
+# that already contains the fix — drop the patch then.
+for patch in "$V8JS_PATCH_DIR"/*.patch; do
+    [ -f "$patch" ] || continue
+    echo "applying $(basename "$patch")"
+    git apply "$patch"
+done
 
 phpize
 

@@ -21,6 +21,8 @@ ARG V8JS_REF=8a39efa3
 # NTS base cannot load into a ZTS PHP (and vice versa) — the TSRM ABI differs.
 # Keep this in lock-step with the runtime: `cli` for the NTS variants
 # (cli/fpm), `zts` for the thread-safe variant. The bake file sets it.
+# From PHP 8.6 on every official base is thread-safe and there is no `zts`
+# tag, so `cli` is the only builder there.
 ARG BUILDER_VARIANT=cli
 
 # ---------------------------------------------------------------------------
@@ -38,6 +40,7 @@ RUN apk add --no-cache --virtual .build-deps \
         pkgconfig
 
 COPY scripts/install-v8js.sh /usr/local/bin/install-v8js.sh
+COPY patches/ /usr/local/share/v8js-patches/
 COPY tests/smoke.php /tmp/smoke.php
 
 # Node.js's V8 is built WITHOUT pointer compression / sandbox — passing those

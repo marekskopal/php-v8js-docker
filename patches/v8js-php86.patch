@@ -1,0 +1,99 @@
+diff --git a/v8js_array_access.cc b/v8js_array_access.cc
+index 6ca9ae0..6f00119 100644
+--- a/v8js_array_access.cc
++++ b/v8js_array_access.cc
+@@ -49,7 +49,7 @@ static zval v8js_array_access_dispatch(zend_object *object, const char *method_n
+ 	fci.named_params = NULL;
+ 
+ 	zend_call_function(&fci, NULL);
+-	zval_dtor(&fci.function_name);
++	zval_ptr_dtor_nogc(&fci.function_name);
+ 	return php_value;
+ }
+ /* }}} */
+diff --git a/v8js_class.cc b/v8js_class.cc
+index 3424a0e..47cd65a 100644
+--- a/v8js_class.cc
++++ b/v8js_class.cc
+@@ -260,7 +260,7 @@ static zend_object* v8js_new(zend_class_entry *ce) /* {{{ */
+ 	new(&c->script_objects) std::vector<v8js_script *>();
+ 
+ 	// @fixme following is const, run on startup
+-	v8js_object_handlers.offset = XtOffsetOf(struct v8js_ctx, std);
++	v8js_object_handlers.offset = offsetof(struct v8js_ctx, std);
+ 	v8js_object_handlers.free_obj = v8js_free_storage;
+ 
+ 	c->average_object_size = 1024;
+diff --git a/v8js_class.h b/v8js_class.h
+index e51a5a2..b47be82 100644
+--- a/v8js_class.h
++++ b/v8js_class.h
+@@ -82,11 +82,11 @@ struct v8js_ctx {
+ /* }}} */
+ 
+ static inline struct v8js_ctx *v8js_ctx_fetch_object(zend_object *obj) {
+-	return (struct v8js_ctx *)((char *)obj - XtOffsetOf(struct v8js_ctx, std));
++	return (struct v8js_ctx *)((char *)obj - offsetof(struct v8js_ctx, std));
+ }
+ 
+ static inline zend_object *v8js_ctx_to_zend_object(struct v8js_ctx *ctx) {
+-	return (zend_object *)((char *)ctx + XtOffsetOf(struct v8js_ctx, std));
++	return (zend_object *)((char *)ctx + offsetof(struct v8js_ctx, std));
+ }
+ 
+ #define Z_V8JS_CTX_OBJ_P(zv) v8js_ctx_fetch_object(Z_OBJ_P(zv));
+diff --git a/v8js_convert.cc b/v8js_convert.cc
+index 1c5b149..e8c0e70 100644
+--- a/v8js_convert.cc
++++ b/v8js_convert.cc
+@@ -135,7 +135,7 @@ v8::Local<v8::Value> zval_to_v8js(zval *value, v8::Isolate *isolate) /* {{{ */
+ 					 zval dtval;
+ 					 zend_call_method_with_0_params(Z_OBJ_P(value), NULL, NULL, "getTimestamp", &dtval);
+ 					 v8::Date::New(isolate->GetEnteredOrMicrotaskContext(), ((double)Z_LVAL(dtval) * 1000.0)).ToLocal(&jsValue);
+-					 zval_dtor(&dtval);
++					 zval_ptr_dtor_nogc(&dtval);
+ 				 } else
+ 					 jsValue = v8js_hash_to_jsobj(value, isolate);
+ 			 } else
+diff --git a/v8js_v8object_class.cc b/v8js_v8object_class.cc
+index b0e8007..494520c 100644
+--- a/v8js_v8object_class.cc
++++ b/v8js_v8object_class.cc
+@@ -943,13 +943,13 @@ PHP_MINIT_FUNCTION(v8js_v8object_class) /* {{{ */
+ 	v8js_v8object_handlers.get_gc = v8js_v8object_get_gc;
+ 	v8js_v8object_handlers.get_debug_info = v8js_v8object_get_debug_info;
+ 	v8js_v8object_handlers.get_closure = v8js_v8object_get_closure;
+-	v8js_v8object_handlers.offset = XtOffsetOf(struct v8js_v8object, std);
++	v8js_v8object_handlers.offset = offsetof(struct v8js_v8object, std);
+ 	v8js_v8object_handlers.free_obj = v8js_v8object_free_storage;
+ 
+ 	/* V8Generator handlers */
+ 	memcpy(&v8js_v8generator_handlers, &v8js_v8object_handlers, sizeof(zend_object_handlers));
+ 	v8js_v8generator_handlers.get_method = v8js_v8generator_get_method;
+-	v8js_v8generator_handlers.offset = XtOffsetOf(struct v8js_v8generator, v8obj.std);
++	v8js_v8generator_handlers.offset = offsetof(struct v8js_v8generator, v8obj.std);
+ 	v8js_v8generator_handlers.free_obj = v8js_v8generator_free_storage;
+ 
+ 	return SUCCESS;
+diff --git a/v8js_v8object_class.h b/v8js_v8object_class.h
+index f7c39a8..5297a0f 100644
+--- a/v8js_v8object_class.h
++++ b/v8js_v8object_class.h
+@@ -31,7 +31,7 @@ extern zend_class_entry *php_ce_v8function;
+ void v8js_v8object_create(zval *, v8::Local<v8::Value>, int, v8::Isolate *);
+ 
+ static inline v8js_v8object *v8js_v8object_fetch_object(zend_object *obj) {
+-	return (v8js_v8object *)((char *)obj - XtOffsetOf(struct v8js_v8object, std));
++	return (v8js_v8object *)((char *)obj - offsetof(struct v8js_v8object, std));
+ }
+ 
+ #define Z_V8JS_V8OBJECT_OBJ_P(zv) v8js_v8object_fetch_object(Z_OBJ_P(zv));
+@@ -50,7 +50,7 @@ extern zend_class_entry *php_ce_v8generator;
+ 
+ 
+ static inline v8js_v8generator *v8js_v8generator_fetch_object(zend_object *obj) {
+-	return (v8js_v8generator *)((char *)obj - XtOffsetOf(struct v8js_v8generator, v8obj.std));
++	return (v8js_v8generator *)((char *)obj - offsetof(struct v8js_v8generator, v8obj.std));
+ }
+ 
+ #define Z_V8JS_V8GENERATOR_OBJ_P(zv) v8js_v8generator_fetch_object(Z_OBJ_P(zv));

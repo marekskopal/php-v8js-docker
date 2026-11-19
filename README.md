@@ -4,7 +4,7 @@
 [![Image size](https://img.shields.io/docker/image-size/marekskopal/php-v8js/latest?label=latest%20size)](https://hub.docker.com/r/marekskopal/php-v8js/tags)
 [![Pulls](https://img.shields.io/docker/pulls/marekskopal/php-v8js)](https://hub.docker.com/r/marekskopal/php-v8js)
 
-Production-grade Docker images for PHP **8.4** and **8.5** with the
+Production-grade Docker images for PHP **8.4**, **8.5** and **8.6** with the
 [phpv8/v8js](https://github.com/phpv8/v8js) extension and Composer 2. Images
 are multi-arch (`linux/amd64` + `linux/arm64`, including Apple Silicon
 Macs via Docker Desktop).
@@ -29,13 +29,18 @@ docker pull marekskopal/php-v8js:latest
 | 8.4 | cli     | alpine   | `8.4-cli-alpine`                          |
 | 8.4 | fpm     | alpine   | `8.4-fpm-alpine`                          |
 | 8.4 | zts     | alpine   | `8.4-zts-alpine`                          |
-| 8.5 | cli     | trixie | `8.5-cli-trixie`, `8.5-cli`, `8.5`, `latest` |
+| 8.5 | cli     | trixie | `8.5-cli-trixie`, `8.5-cli`, `8.5`      |
 | 8.5 | fpm     | trixie | `8.5-fpm-trixie`, `8.5-fpm`             |
 | 8.5 | apache  | trixie | `8.5-apache-trixie`, `8.5-apache`       |
 | 8.5 | zts     | trixie | `8.5-zts-trixie`, `8.5-zts`             |
 | 8.5 | cli     | alpine   | `8.5-cli-alpine`                          |
 | 8.5 | fpm     | alpine   | `8.5-fpm-alpine`                          |
 | 8.5 | zts     | alpine   | `8.5-zts-alpine`                          |
+| 8.6 | cli     | trixie | `8.6-cli-trixie`, `8.6-cli`, `8.6`, `latest` |
+| 8.6 | fpm     | trixie | `8.6-fpm-trixie`, `8.6-fpm`             |
+| 8.6 | apache  | trixie | `8.6-apache-trixie`, `8.6-apache`       |
+| 8.6 | cli     | alpine   | `8.6-cli-alpine`                          |
+| 8.6 | fpm     | alpine   | `8.6-fpm-alpine`                          |
 
 Tag shorthands follow the [official `php` image
 convention](https://hub.docker.com/_/php): bare `<php>` and
@@ -43,8 +48,8 @@ convention](https://hub.docker.com/_/php): bare `<php>` and
 
 ### `zts` (thread-safe) variant
 
-The `cli`/`fpm`/`apache` images are **non-thread-safe (NTS)**, like the
-upstream `php` image defaults. The `zts` variant is built on the official
+Up to PHP 8.5, the `cli`/`fpm`/`apache` images are **non-thread-safe (NTS)**,
+like the upstream `php` image defaults. The `zts` variant is built on the official
 `php:<v>-zts-*` base and ships a **thread-safe** `v8js.so` (extension dir
 `…/no-debug-zts-…`). Use it when the host PHP is ZTS — most notably
 [FrankenPHP](https://frankenphp.dev/), which embeds a ZTS PHP. An NTS `.so`
@@ -70,6 +75,13 @@ stamp and must match between the two images — it is identical across all PHP
 8.5.x patch releases, so a `.so` built on `8.5-zts-alpine` loads into any
 FrankenPHP `php8.5` Alpine tag.
 
+**PHP 8.6 has no `zts` variant.** From 8.6 on, every official `php` image is
+thread-safe and upstream no longer publishes `-zts` tags, so the regular
+`8.6-cli` / `8.6-fpm` / `8.6-apache` images already ship a thread-safe
+`v8js.so` (extension dir `no-debug-zts-20261112`). To copy the extension
+into another ZTS runtime, use `8.6-cli-alpine` (musl) or `8.6-cli-trixie`
+(glibc) as the source image.
+
 There is intentionally **no `apache-alpine` variant** — the upstream
 `php` image does not provide one, and building Apache + `mod_php`
 against musl from source would defeat the "stay on the upstream PHP
@@ -85,13 +97,13 @@ docker run --rm marekskopal/php-v8js:latest \
 # FPM behind nginx (Compose)
 services:
   php:
-    image: marekskopal/php-v8js:8.5-fpm
+    image: marekskopal/php-v8js:8.6-fpm
     volumes:
       - ./app:/var/www/html
 
 # Apache
 docker run --rm -p 8080:80 -v "$PWD/app":/var/www/html \
-  marekskopal/php-v8js:8.5-apache
+  marekskopal/php-v8js:8.6-apache
 ```
 
 ## V8 version policy
@@ -112,6 +124,7 @@ and exercised with `tests/smoke.php`:
 | `8.4-cli-trixie` (V8 13.3.415 from source) | `13.3.415` | smoke OK — previous pin, GCC 14 build (~87 min for the V8 stage). Still the highest tag GCC can build; see below |
 | `8.4-cli-alpine` (V8 from Node 24.14.1) | `13.6.233.17-node.44` | smoke OK |
 | `8.5-cli-alpine` (V8 from Node 24.14.1) | `13.6.233.17-node.44` | smoke OK |
+| `8.6-cli-alpine`, `8.6-fpm-alpine` (V8 from Node 24, Alpine 3.24) | `13.6.233.17-node.63` | smoke OK (with `patches/v8js-php86.patch`) |
 | `8.5-zts-alpine` (ZTS, V8 from Node) | `13.6.233.17-node.49` | `new V8Js()` OK; `.so` also cross-loads into FrankenPHP `php8.5-alpine` (ZTS) |
 
 amd64 builds were not exercised locally (would require QEMU on an arm64
@@ -375,9 +388,12 @@ docker buildx bake --set "*.args.V8_VERSION=11.8.144"
   work on `ubuntu-24.04-arm` (native arm64, glibc), but expect to
   patch if V8's build system changes. Failures will surface in CI; the
   Debian Dockerfile's V8 stage is intentionally fail-fast.
-* **PHP 8.5 is not yet covered by upstream v8js CI**. The PHP 8.4
-  deprecation work in PR #545 should carry forward, but if 8.5
-  introduces an API break, the smoke test will catch it at build time.
+* **PHP 8.5 and 8.6 are not yet covered by upstream v8js CI**, and the
+  pinned v8js commit does not compile against 8.6 on its own (8.6 removed
+  `XtOffsetOf` and `zval_dtor`). `patches/v8js-php86.patch` carries the
+  fix and is applied for all PHP versions; drop it once upstream has an
+  equivalent and `V8JS_REF` is bumped. The smoke test catches further API
+  breaks at build time.
 * **Alpine V8 version is not pinned** — it tracks Alpine's nodejs
   package, so an Alpine point release can shift V8. The build-time V8
   version is captured in the image label and at `/etc/v8.version`.
@@ -388,8 +404,9 @@ docker buildx bake --set "*.args.V8_VERSION=11.8.144"
 .
 ├── docker-bake.hcl              # bake matrix (cli/fpm/apache/zts × OS × PHP)
 ├── images/
-│   ├── debian/Dockerfile        # 4 variants (cli/fpm/apache/zts) × 2 PHP versions
-│   └── alpine/Dockerfile        # 3 variants (cli/fpm/zts) × 2 PHP versions
+│   ├── debian/Dockerfile        # 4 variants (cli/fpm/apache/zts) × 3 PHP versions (zts: 8.4/8.5 only)
+│   └── alpine/Dockerfile        # 3 variants (cli/fpm/zts) × 3 PHP versions (zts: 8.4/8.5 only)
+├── patches/                     # local v8js source patches (PHP 8.6 compat)
 ├── scripts/
 │   ├── build-v8.sh              # depot_tools + gn + ninja (Debian only)
 │   └── install-v8js.sh          # phpize + configure + make install

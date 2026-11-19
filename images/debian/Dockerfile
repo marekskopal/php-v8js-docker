@@ -20,7 +20,7 @@ ARG V8_PREFIX=/opt/v8
 
 # ---------------------------------------------------------------------------
 # Stage 1: V8 builder. Intentionally based on debian:trixie-slim (not the
-# PHP image) so the cache layer is shared between PHP 8.4 and 8.5 builds.
+# PHP image) so the cache layer is shared between all PHP versions.
 # ---------------------------------------------------------------------------
 FROM debian:${OS_TAG}-slim AS v8-builder
 
@@ -60,6 +60,8 @@ RUN chmod +x /usr/local/bin/build-v8.sh && \
 # Stage 2: v8js extension builder. BUILDER_VARIANT selects the threading model
 # of the PHP base: `cli` (NTS) yields a .so ABI-compatible with cli/fpm/apache
 # (they share headers within a PHP minor); `zts` yields the thread-safe build.
+# From PHP 8.6 on every official base is thread-safe and there is no `zts` tag,
+# so `cli` is the only builder there.
 # ---------------------------------------------------------------------------
 FROM php:${PHP_VERSION}-${BUILDER_VARIANT}-${OS_TAG} AS ext-builder
 
@@ -77,6 +79,7 @@ RUN apt-get update && \
 
 COPY --from=v8-builder ${V8_PREFIX} ${V8_PREFIX}
 COPY scripts/install-v8js.sh /usr/local/bin/install-v8js.sh
+COPY patches/ /usr/local/share/v8js-patches/
 COPY tests/smoke.php /tmp/smoke.php
 # build-v8.sh enables pointer compression + sandbox in V8's args.gn; the
 # extension MUST be compiled with the matching defines or `new V8Js()` aborts.
