@@ -20,6 +20,13 @@ variable "V8_VERSION" { default = "13.9.210" }
 # the full 40-char SHA: install-v8js.sh fetches it directly by commit.
 variable "V8JS_REF" { default = "8a39efa3cf3b275e402ddf3c4f6b611a5f69a499" }
 
+# Alpine release of the upstream php base. Pinned rather than following the
+# floating `-alpine` tag because the Alpine image links v8js against
+# Alpine's nodejs-dev: 3.25 ships Node 26 (V8 14.x), which v8js can't build
+# against yet (phpv8/v8js#546), while 3.24 has Node 24 (V8 13.6). Bump once
+# V8 14 support lands upstream. Published tags stay `<php>-<variant>-alpine`.
+variable "ALPINE_VERSION" { default = "3.24" }
+
 variable "PLATFORMS" {
   default = ["linux/amd64", "linux/arm64"]
 }
@@ -93,7 +100,7 @@ target "_alpine" {
   inherits   = ["_common"]
   dockerfile = "images/alpine/Dockerfile"
   args = {
-    OS_TAG   = "alpine"
+    OS_TAG   = "alpine${ALPINE_VERSION}"
     V8JS_REF = V8JS_REF
   }
 }

@@ -70,6 +70,11 @@ COPY --from=v8js /usr/local/etc/php/conf.d/v8js.ini \
      /usr/local/etc/php/conf.d/v8js.ini
 ```
 
+The target runtime must be on the **same Alpine release** as this image
+(currently 3.24): `v8js.so` links against that release's `libnode`, and on
+Alpine 3.25 `nodejs-libs` is Node 26 with a different `libnode` soname, so
+the extension would fail to load. Pick a FrankenPHP tag built on Alpine 3.24.
+
 The extension-dir suffix (`no-debug-zts-20250925`) is the Zend module API
 stamp and must match between the two images — it is identical across all PHP
 8.5.x patch releases, so a `.so` built on `8.5-zts-alpine` loads into any
@@ -111,7 +116,7 @@ docker run --rm -p 8080:80 -v "$PWD/app":/var/www/html \
 | OS family | V8 source                                    | Pinned version           |
 | --------- | -------------------------------------------- | ------------------------ |
 | Debian    | Built from source via `depot_tools` + Debian clang | **13.9.210** (configurable via `V8_VERSION` bake var) |
-| Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Node ships in the Alpine release the upstream `php:<v>-alpine` base is on — V8 **13.6** (Node.js 24) as of Alpine 3.22–3.24. The exact version is recorded at `/etc/v8.version` in the image. |
+| Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Node ships in the pinned Alpine release (`ALPINE_VERSION`, **3.24** — Node.js 24, V8 **13.6**). The exact version is recorded at `/etc/v8.version` in the image. |
 
 ### Validated locally
 
@@ -232,9 +237,16 @@ Alpine job does `apk add nodejs-dev` and lets v8js link against the V8
 that ships with Node.js. We follow the same approach.
 
 The trade-off: the exact V8 minor on Alpine is determined by whichever
-Node.js ships in the Alpine release under the upstream `php` image — the
-PHP minors can sit on different Alpine releases (8.6 is on 3.24, 8.4/8.5
-were validated on 3.22), all currently Node 24 with V8 13.6.
+Node.js ships in the Alpine release the images are built on — currently
+Node 24 with V8 13.6 on Alpine 3.24.
+
+The Alpine release is **pinned** (`ALPINE_VERSION` in `docker-bake.hcl`,
+used as `php:<v>-<variant>-alpine3.24`) instead of following the floating
+`-alpine` tag: Alpine 3.25 ships Node 26 (V8 14.x), which v8js cannot
+build against yet ([v8js#546](https://github.com/phpv8/v8js/issues/546)).
+The published tags keep the plain `-alpine` suffix. The monthly rebuild
+still picks up 3.24 security updates; bump the pin once v8js supports
+V8 14.
 That is a slightly older branch than the Debian image's pinned V8
 13.9.210, and it sidesteps every toolchain problem described above
 because it never compiles V8 itself. It was confirmed working
@@ -403,9 +415,9 @@ docker buildx bake --set "*.args.V8_VERSION=11.8.144"
   fix and is applied for all PHP versions; drop it once upstream has an
   equivalent and `V8JS_REF` is bumped. The smoke test catches further API
   breaks at build time.
-* **Alpine V8 version is not pinned** — it tracks Alpine's nodejs
-  package, so an Alpine point release can shift V8. The build-time V8
-  version is captured in the image label and at `/etc/v8.version`.
+* **Alpine images stay on Alpine 3.24** until v8js supports V8 14 (Alpine
+  3.25's Node 26). Within 3.24 the V8 patch version still tracks Alpine's
+  nodejs package; the build-time version is recorded at `/etc/v8.version`.
 
 ## File layout
 
