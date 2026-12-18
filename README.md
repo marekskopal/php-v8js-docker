@@ -115,7 +115,7 @@ docker run --rm -p 8080:80 -v "$PWD/app":/var/www/html \
 
 | OS family | V8 source                                    | Pinned version           |
 | --------- | -------------------------------------------- | ------------------------ |
-| Debian    | Built from source via `depot_tools` + Debian clang | **13.9.210** (configurable via `V8_VERSION` bake var) |
+| Debian    | Built from source via `depot_tools` + Debian clang | **13.9.205.21** (configurable via `V8_VERSION` bake var) |
 | Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Node ships in the pinned Alpine release (`ALPINE_VERSION`, **3.24** — Node.js 24, V8 **13.6**). The exact version is recorded at `/etc/v8.version` in the image. |
 
 ### Validated locally
@@ -125,7 +125,7 @@ and exercised with `tests/smoke.php`:
 
 | Image | V8 reported by `V8Js::V8_VERSION` | Result |
 | ----- | --------------------------------- | ------ |
-| `8.4-cli-trixie` (V8 13.9.210 from source) | `13.9.210` | smoke OK — current pin, Debian clang 19 build |
+| `8.4-cli-trixie` (V8 13.9.210 from source) | `13.9.210` | smoke OK — previous pin, Debian clang 19 build |
 | `8.4-cli-trixie` (V8 13.3.415 from source) | `13.3.415` | smoke OK — previous pin, GCC 14 build (~87 min for the V8 stage). Still the highest tag GCC can build; see below |
 | `8.4-cli-alpine` (V8 from Node 24.14.1) | `13.6.233.17-node.44` | smoke OK |
 | `8.5-cli-alpine` (V8 from Node 24.14.1) | `13.6.233.17-node.44` | smoke OK |
@@ -136,12 +136,25 @@ amd64 builds were not exercised locally (would require QEMU on an arm64
 host, multi-hour V8 compile). They go through the same Dockerfile and
 will run on native `ubuntu-24.04` in CI.
 
-### Why 13.9.210 on Debian (not 14.x)
+The two trixie rows were built from plain `X.Y.Z` tags, which V8 has since
+deleted for every 13.x release (see below); they record what was tested,
+not versions you can still check out.
+
+### Why 13.9.205.21 on Debian (not 14.x)
 
 The requirement is "V8 12+, use the latest finalized major". V8 14 is
 the latest finalized major (15.x is the development branch), but v8js
 can't build against it, so the pin is the tip of the last V8 **13**
-branch — `13.9.210` (Chrome 139's V8).
+branch — `13.9.205.21`, the latest release on V8's 13.9 branch
+(Chrome 139's V8) and the commit `branch-heads/13.9` currently points at.
+
+**Pin a four-part release tag.** Between December 1 and 18, 2026, V8
+removed its plain `X.Y.Z` tags for every 13.x release (`13.9.210`,
+`13.3.415`, …): `gclient sync` then fails with *"couldn't find remote ref
+refs/tags/13.9.210"*. Only the release-branch patch tags (`13.9.205.21`,
+`13.3.415.23`, …) are left, so `V8_VERSION` must name one of those.
+`git ls-remote --tags https://chromium.googlesource.com/v8/v8.git` lists
+what exists.
 
 **Why not 14.x** — phpv8/v8js does not build against V8 14.6+, see open
 issue [phpv8/v8js#546](https://github.com/phpv8/v8js/issues/546). V8
@@ -167,7 +180,7 @@ In both cases exactly **one** object out of ~2150 fails; the rest of the
 tree is GCC-clean. There is no GN arg to inject
 `-flax-vector-conversions` (the pinned `build/config/compiler` declares
 no `extra_cflags`-style arg), so the choice is Clang or patching V8.
-`13.3.415` is the last GCC-buildable tag if you need that route —
+`13.3.415.23` (the 13.3 branch) is the last GCC-buildable release if you need that route —
 set `V8_TOOLCHAIN=gcc` and pin it.
 
 Using Clang on Debian means the *distro* Clang: Chromium publishes its
@@ -193,7 +206,7 @@ arm64 build**. Five things were needed to make that work, all handled by
    out to unversioned `/usr/bin/llvm-readelf` and `llvm-nm`; Debian
    installs only `-<version>` suffixed names, so those get symlinked too.
 
-Clang 19 (trixie's default) builds V8 13.9.210 fine despite the tree
+Clang 19 (trixie's default) builds V8 13.9 fine despite the tree
 expecting Chromium's clang 21 — the only fallout is ~1500
 `unknown warning option '-Wno-nontrivial-memcall'` notes, harmless
 because `treat_warnings_as_errors = false`.
@@ -221,7 +234,7 @@ so CI's `ubuntu-24.04` leg sails past both. They only bite on
 To pin a different V8, override `V8_VERSION`:
 
 ```bash
-docker buildx bake --set "*.args.V8_VERSION=13.8.260"
+docker buildx bake --set "*.args.V8_VERSION=13.8.258.54"
 ```
 
 Caveat: **upstream v8js CI does not test 13.x.** Its matrix
@@ -248,7 +261,7 @@ The published tags keep the plain `-alpine` suffix. The monthly rebuild
 still picks up 3.24 security updates; bump the pin once v8js supports
 V8 14.
 That is a slightly older branch than the Debian image's pinned V8
-13.9.210, and it sidesteps every toolchain problem described above
+13.9.205.21, and it sidesteps every toolchain problem described above
 because it never compiles V8 itself. It was confirmed working
 end-to-end (`new V8Js()`, `executeString`,
 exception marshalling) during build validation. The V8 the extension
@@ -368,29 +381,19 @@ plumbing is detailed in the version policy section above.
   at runtime anyway.
 
 `V8_TOOLCHAIN=gcc` is the escape hatch if the distro clang ever breaks,
-but it only reaches **V8 13.3.415** — 13.4+ fails on the NEON code.
+but it only reaches **V8 13.3** (`13.3.415.23`) — 13.4+ fails on the NEON code.
 
 Pulling clang from `apt.llvm.org` instead of Debian is the route to try
 if trixie's clang version ever lags what a newer V8 needs — `build-v8.sh`
 reads the major version from `clang --version`, so a newer LLVM works
 without edits as long as `/usr/lib/llvm-<N>` is laid out the usual way.
 
-V8 **11.8.144** is much older than this repo's default
-`V8_VERSION=13.9.210` but is a known-good fallback if 13.x ever
-regresses for you (use it with
-`V8_TOOLCHAIN=gcc` or clang — both work at that vintage):
-
-```bash
-docker buildx bake --set "*.args.V8_VERSION=11.8.144"
-```
-
 ## Known limitations / open questions
 
-* **V8 13.9.210 is not tested by upstream v8js CI** (its matrix stops at
-  12.9.203), and it's built with Debian's clang rather than Chromium's
-  bundled one. It is smoke-tested locally on arm64 (see above); the
-  amd64 leg is validated by the first CI run. Fall back to
-  `V8_VERSION=13.3.415 V8_TOOLCHAIN=gcc` or `12.9.203` if it breaks.
+* **V8 13.9 is not tested by upstream v8js CI** (its matrix stops at
+  12.9), and it's built with Debian's clang rather than Chromium's
+  bundled one. The build smoke-tests every image on both architectures.
+  Fall back to `V8_VERSION=13.3.415.23 V8_TOOLCHAIN=gcc` if it breaks.
 * **`Temporal` is not available in these images.** Its V8 implementation
   is Rust-based and Chromium ships no Linux arm64 Rust toolchain, so
   `v8_enable_temporal_support = false`. It would need `--harmony-temporal`
