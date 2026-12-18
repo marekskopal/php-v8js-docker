@@ -8,14 +8,16 @@
 #     building it on musl/Alpine via depot_tools is not supported upstream
 #     (phpv8/v8js's own CI takes this same shortcut — see their build-test.yml
 #     `alpine` job).
-#   * The Alpine release is whatever the upstream php:<v>-alpine base is on
-#     (3.22–3.24 so far), whose nodejs package ships V8 13.6 (Node 24) — the
-#     same major as the Debian image's pinned V8. The exact V8 version is
-#     whatever nodejs-dev provides at build time; /etc/v8.version records it.
+#   * The Alpine release is pinned via OS_TAG (php:<v>-<variant>-alpine3.24),
+#     whose nodejs package ships V8 13.6 (Node 24) — the same major as the
+#     Debian image's pinned V8. The exact V8 version is whatever nodejs-dev
+#     provides at build time; /etc/v8.version records it.
 
 ARG PHP_VERSION=8.4
 ARG PHP_VARIANT=cli
-ARG OS_TAG=alpine
+# Pinned Alpine release (see ALPINE_VERSION in docker-bake.hcl): Alpine 3.25's
+# nodejs is Node 26 / V8 14.x, which v8js doesn't build against yet.
+ARG OS_TAG=alpine3.24
 ARG V8JS_REF=8a39efa3cf3b275e402ddf3c4f6b611a5f69a499
 # Threading model of the PHP base used to COMPILE v8js. A `.so` built on an
 # NTS base cannot load into a ZTS PHP (and vice versa) — the TSRM ABI differs.
