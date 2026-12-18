@@ -111,7 +111,7 @@ docker run --rm -p 8080:80 -v "$PWD/app":/var/www/html \
 | OS family | V8 source                                    | Pinned version           |
 | --------- | -------------------------------------------- | ------------------------ |
 | Debian    | Built from source via `depot_tools` + Debian clang | **13.9.210** (configurable via `V8_VERSION` bake var) |
-| Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Alpine 3.22's Node ships — currently **V8 13.6.233.17-node.44** (Node.js 24.14.1). Recorded at `/etc/v8.version` in the image. |
+| Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Node ships in the Alpine release the upstream `php:<v>-alpine` base is on — V8 **13.6** (Node.js 24) as of Alpine 3.22–3.24. The exact version is recorded at `/etc/v8.version` in the image. |
 
 ### Validated locally
 
@@ -232,7 +232,9 @@ Alpine job does `apk add nodejs-dev` and lets v8js link against the V8
 that ships with Node.js. We follow the same approach.
 
 The trade-off: the exact V8 minor on Alpine is determined by whichever
-Node.js ships in Alpine 3.22 (currently Node 24.14.1, V8 13.6.233.17).
+Node.js ships in the Alpine release under the upstream `php` image — the
+PHP minors can sit on different Alpine releases (8.6 is on 3.24, 8.4/8.5
+were validated on 3.22), all currently Node 24 with V8 13.6.
 That is a slightly older branch than the Debian image's pinned V8
 13.9.210, and it sidesteps every toolchain problem described above
 because it never compiles V8 itself. It was confirmed working
@@ -294,6 +296,16 @@ QEMU emulation, because emulated V8 builds time out at the 6-hour job
 limit. The two per-arch digests are stitched into final multi-arch
 tags by a separate `manifest` job.
 
+| Trigger | Pushes to Docker Hub | Pulls fresh base images |
+| ------- | -------------------- | ----------------------- |
+| Push to `main`, tag `v*` | yes | no (cached) |
+| Pull request | no (build only) | no |
+| Schedule — 03:00 UTC on the 1st of each month | yes | yes |
+| Manual (`workflow_dispatch`) | only with the **push** input checked | yes |
+
+The monthly rebuild is what picks up PHP patch releases and Debian/Alpine
+security updates; without new commits the images would otherwise go stale.
+
 Secrets required:
 * `DOCKERHUB_USERNAME` — Docker Hub login
 * `DOCKERHUB_TOKEN`    — Docker Hub access token (write:images)
@@ -346,17 +358,14 @@ plumbing is detailed in the version policy section above.
 `V8_TOOLCHAIN=gcc` is the escape hatch if the distro clang ever breaks,
 but it only reaches **V8 13.3.415** — 13.4+ fails on the NEON code.
 
-For reference, the Legito monolith builds V8 11.8.144 in prod with
-**Clang 17** from `apt.llvm.org` and `tools/dev/gm.py`
-(`infrastructure/legito_php/Dockerfile`). Pulling clang from
-`apt.llvm.org` instead of Debian is the route to try if trixie's clang
-version ever lags what a newer V8 needs — `build-v8.sh` reads the major
-version from `clang --version`, so a newer LLVM works without edits as
-long as `/usr/lib/llvm-<N>` is laid out the usual way.
+Pulling clang from `apt.llvm.org` instead of Debian is the route to try
+if trixie's clang version ever lags what a newer V8 needs — `build-v8.sh`
+reads the major version from `clang --version`, so a newer LLVM works
+without edits as long as `/usr/lib/llvm-<N>` is laid out the usual way.
 
-V8 **11.8.144** is the version Legito ships in production. It's much
-older than this repo's default `V8_VERSION=13.9.210` but is the
-known-good fallback if 13.x ever regresses for you (use it with
+V8 **11.8.144** is much older than this repo's default
+`V8_VERSION=13.9.210` but is a known-good fallback if 13.x ever
+regresses for you (use it with
 `V8_TOOLCHAIN=gcc` or clang — both work at that vintage):
 
 ```bash

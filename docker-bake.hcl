@@ -16,8 +16,9 @@ variable "REPO"     { default = "marekskopal/php-v8js" }
 variable "V8_VERSION" { default = "13.9.210" }
 
 # Pinned to phpv8/v8js php8 @ 8a39efa3 (PR #545 merge: PHP 8.4 + memory-leak
-# fixes). Bump deliberately, not "latest", so images are reproducible.
-variable "V8JS_REF" { default = "8a39efa3" }
+# fixes). Bump deliberately, not "latest", so images are reproducible. Must be
+# the full 40-char SHA: install-v8js.sh fetches it directly by commit.
+variable "V8JS_REF" { default = "8a39efa3cf3b275e402ddf3c4f6b611a5f69a499" }
 
 variable "PLATFORMS" {
   default = ["linux/amd64", "linux/arm64"]
@@ -73,10 +74,9 @@ target "_common" {
   context    = "."
   platforms  = PLATFORMS
   pull       = true
-  # Use the GitHub Actions cache backend when running in CI; falls back to
-  # inline cache otherwise. Override via BUILDX_BAKE_ENTITLEMENTS=… as needed.
-  cache-from = ["type=gha"]
-  cache-to   = ["type=gha,mode=max"]
+  # No cache-from/cache-to here: the `gha` backend only works inside GitHub
+  # Actions (it needs the runner's cache token), so local builds use the
+  # builder's own cache. CI sets a per-arch gha cache in release.yml.
 }
 
 target "_debian" {

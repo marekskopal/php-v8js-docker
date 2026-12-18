@@ -5,7 +5,7 @@
 # Build the phpv8/v8js PHP extension against an existing V8 install.
 #
 # Inputs (env vars):
-#   V8JS_REF             git ref to check out from phpv8/v8js (commit pinned
+#   V8JS_REF             full 40-char commit SHA of phpv8/v8js (pinned
 #                        for reproducibility).
 #   V8_PREFIX            install prefix of V8. Pass an empty string (or "/usr")
 #                        to skip --with-v8js and let configure auto-detect
@@ -36,9 +36,14 @@ V8JS_PATCH_DIR="${V8JS_PATCH_DIR:-/usr/local/share/v8js-patches}"
 src_dir="$(mktemp -d)"
 trap 'rm -rf "$src_dir"' EXIT
 
-git clone --depth=50 https://github.com/phpv8/v8js.git "$src_dir"
+# Fetch exactly the pinned commit, independent of its branch or age (a
+# shallow clone of the default branch can't reach older or off-branch
+# commits). GitHub serves a commit by SHA only for the full 40-char form.
 cd "$src_dir"
-git checkout "$V8JS_REF"
+git init -q
+git remote add origin https://github.com/phpv8/v8js.git
+git fetch -q --depth=1 origin "$V8JS_REF"
+git checkout -q FETCH_HEAD
 
 # Local fixes not yet merged upstream (see patches/README.md). `git apply`
 # fails the build if a patch no longer applies, e.g. after a V8JS_REF bump
