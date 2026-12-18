@@ -2,7 +2,7 @@
 # Build V8 as shared libraries and install to ${V8_PREFIX}.
 #
 # Inputs (env vars):
-#   V8_VERSION   git tag/ref to check out (e.g. 13.3.415)
+#   V8_VERSION   git tag to check out (e.g. 13.9.205.21)
 #   V8_PREFIX    install prefix (e.g. /opt/v8)
 #   TARGETARCH   Docker buildx-supplied target arch (amd64 or arm64). Falls
 #                back to host arch via `uname -m` when unset.
