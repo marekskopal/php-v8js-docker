@@ -336,6 +336,24 @@ tags by a separate `manifest` job.
 The monthly rebuild is what picks up PHP patch releases and Debian/Alpine
 security updates; without new commits the images would otherwise go stale.
 
+### Vulnerability scanning, SBOM and provenance
+
+Every published image carries two attestations, attached at build time:
+
+* an **SBOM** (the image's package list, SPDX):
+  `docker buildx imagetools inspect marekskopal/php-v8js:8.6-cli --format '{{ json .SBOM }}'`
+* full **SLSA provenance** (`mode=max`: source commit, build arguments such
+  as `V8_VERSION` / `V8JS_REF`, base image digests):
+  `docker buildx imagetools inspect marekskopal/php-v8js:8.6-cli --format '{{ json .Provenance }}'`
+
+`.github/workflows/scan.yml` scans every published tag (its `linux/amd64`
+image) with [Trivy](https://trivy.dev/) after each publish and every Monday,
+and reports the findings under the repository's **Security → Code scanning**
+page. It reports only HIGH/CRITICAL CVEs that have a fix available. Most raw
+findings come from the Debian/Alpine base and have no fix yet; the monthly
+rebuild picks fixes up as they land. The scan never blocks a publish, because
+blocking would also hold back the rebuild that ships those fixes.
+
 ### Dependency updates (Renovate)
 
 [Renovate](https://docs.renovatebot.com/) (`.github/renovate.json5`) opens
