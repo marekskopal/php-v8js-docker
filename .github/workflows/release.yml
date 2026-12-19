@@ -77,6 +77,10 @@ jobs:
           #     so we wipe the tags the bake file defines for each target
           #   * scoped GHA cache → keep amd64 and arm64 cache entries apart
           #   * pull → on scheduled and manual runs, always fetch the newest base image
+          #   * attest → attach an SBOM (package list of the final image) and
+          #     full (mode=max) SLSA provenance to every image; the manifest
+          #     job carries them into the multi-arch tags. See them with
+          #     `docker buildx imagetools inspect <tag> --format '{{ json .SBOM }}'`
           set: |
             *.platform=linux/${{ matrix.platform }}
             *.tags=
@@ -84,6 +88,8 @@ jobs:
             *.cache-from=type=gha,scope=${{ matrix.platform }}
             *.cache-to=type=gha,mode=max,scope=${{ matrix.platform }}
             *.pull=${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+            *.attest=type=sbom
+            *.attest=type=provenance,mode=max
 
       - name: Export digests
         if: steps.push.outputs.value == 'true'
