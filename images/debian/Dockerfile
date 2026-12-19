@@ -102,6 +102,8 @@ ARG V8_VERSION
 ARG V8JS_REF
 ARG PHP_VERSION
 ARG PHP_VARIANT
+# Re-declared so the LABELs below see it (a pre-FROM ARG is only in scope for FROM).
+ARG OS_TAG
 
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
