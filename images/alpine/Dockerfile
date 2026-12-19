@@ -15,10 +15,14 @@
 
 ARG PHP_VERSION=8.4
 ARG PHP_VARIANT=cli
-# Pinned Alpine release (see ALPINE_VERSION in docker-bake.hcl): Alpine 3.25's
-# nodejs is Node 26 / V8 14.x, which v8js doesn't build against yet.
-ARG OS_TAG=alpine3.24
-ARG V8JS_REF=8a39efa3cf3b275e402ddf3c4f6b611a5f69a499
+# Version pins have no default here: docker-bake.hcl is their single source
+# (ALPINE_VERSION → OS_TAG, V8JS_REF), so build with `docker buildx bake`.
+# Without them a plain `docker build` fails fast: an empty OS_TAG asks for
+# a `php:<v>-cli-` base that does not exist, an empty V8JS_REF stops
+# install-v8js.sh. The Alpine release is pinned because 3.25's nodejs is
+# Node 26 / V8 14.x, which v8js doesn't build against yet.
+ARG OS_TAG
+ARG V8JS_REF
 # Threading model of the PHP base used to COMPILE v8js. A `.so` built on an
 # NTS base cannot load into a ZTS PHP (and vice versa) — the TSRM ABI differs.
 # Keep this in lock-step with the runtime: `cli` for the NTS variants
@@ -78,8 +82,12 @@ COPY --from=ext-builder /tmp/v8.version /etc/v8.version
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
-RUN php -r 'exit(class_exists("V8Js") ? 0 : 1);' && \
-    composer --version > /dev/null
+# Verify the finished image: full smoke test (starts V8, so it catches RPATH /
+# ld.so.conf / libnode regressions) plus a check of the variant's own SAPI
+# (php-fpm, Apache mod_php). Bind mounts keep the test files out of the image.
+RUN --mount=type=bind,source=tests/smoke.php,target=/tests/smoke.php \
+    --mount=type=bind,source=scripts/verify-runtime.sh,target=/usr/local/bin/verify-runtime.sh \
+    sh /usr/local/bin/verify-runtime.sh "${PHP_VARIANT}"
 
 LABEL org.opencontainers.image.title="php-v8js" \
       org.opencontainers.image.description="PHP ${PHP_VERSION} (${PHP_VARIANT}) on Alpine with the v8js extension (linked against Alpine's nodejs V8) and Composer 2." \
