@@ -1,0 +1,82 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+
+  // Every PR runs the full image build (about 1.5 h on each of amd64 and
+  // arm64), so batch updates weekly instead of opening PRs as releases land.
+  schedule: ['before 6am on monday'],
+  timezone: 'Europe/Prague',
+  labels: ['dependencies'],
+
+  // The Dockerfiles' FROM lines are built from variables
+  // (php:${PHP_VERSION}-…), which Renovate skips; base images are refreshed by
+  // the monthly rebuild instead. What it tracks here: GitHub Actions, the
+  // `composer:2` image, and the three version pins in docker-bake.hcl, which
+  // carry `# renovate:` annotations read by the managers below.
+  customManagers: [
+    {
+      // V8_VERSION and ALPINE_VERSION: plain versions.
+      customType: 'regex',
+      description: 'Version pins in docker-bake.hcl',
+      managerFilePatterns: ['/^docker-bake\\.hcl$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?\\s*\\nvariable "\\w+" \\{ default = "(?<currentValue>[^"]+)" \\}',
+      ],
+    },
+    {
+      // V8JS_REF: a commit SHA tracked against the php8 branch.
+      customType: 'regex',
+      description: 'Commit pins in docker-bake.hcl',
+      managerFilePatterns: ['/^docker-bake\\.hcl$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) currentValue=(?<currentValue>\\S+)\\s*\\nvariable "\\w+" \\{ default = "(?<currentDigest>[0-9a-f]{40})" \\}',
+      ],
+    },
+  ],
+
+  packageRules: [
+    {
+      // Minor/patch Action updates are routine: one PR for all of them.
+      // Majors (and runner images like ubuntu-24.04 → 26.04) stay separate
+      // PRs, so one breaking change doesn't hold up the rest.
+      description: 'Group non-major GitHub Actions updates',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['action'],
+      matchUpdateTypes: ['minor', 'patch', 'digest'],
+      groupName: 'GitHub Actions (non-major)',
+    },
+    {
+      // The Dockerfiles' ARG defaults (PHP_VERSION=8.4, OS_TAG=trixie) are
+      // placeholders: docker-bake.hcl sets the real values for every target.
+      // Renovate substitutes them into `FROM php:${PHP_VERSION}-…` and would
+      // propose bumping the placeholder, which changes nothing that ships.
+      description: 'Ignore the php base in Dockerfiles (versions come from bake)',
+      matchManagers: ['dockerfile'],
+      matchDepNames: ['php'],
+      enabled: false,
+    },
+    {
+      // V8 only keeps four-part release tags (13.9.205.21); the regex drops
+      // the "-pgo" twins. Held on 13.x: phpv8/v8js doesn't build against
+      // V8 14.6+ (https://github.com/phpv8/v8js/issues/546). Lift the hold
+      // (and bump to a supported 14.x) once that is fixed.
+      description: 'V8: release tags only, held below 14 (v8js#546)',
+      matchDepNames: ['v8'],
+      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$',
+      allowedVersions: '/^13\\./',
+    },
+    {
+      // Alpine 3.25's nodejs is Node 26 / V8 14.x, which v8js can't build
+      // against yet (v8js#546); 3.24 has Node 24. Lift together with the V8
+      // hold above.
+      description: 'Alpine: held below 3.25 (v8js#546)',
+      matchDepNames: ['alpine'],
+      allowedVersions: '/^3\\.(1\\d|2[0-4])$/',
+    },
+    {
+      description: 'New phpv8/v8js commits: name the PR after the project',
+      matchDepNames: ['v8js'],
+      commitMessageTopic: 'phpv8/v8js',
+    },
+  ],
+}
