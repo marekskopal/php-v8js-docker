@@ -69,6 +69,8 @@ FROM php:${PHP_VERSION}-${PHP_VARIANT}-${OS_TAG} AS runtime
 ARG PHP_VERSION
 ARG PHP_VARIANT
 ARG V8JS_REF
+# Re-declared so the LABELs below see it (a pre-FROM ARG is only in scope for FROM).
+ARG OS_TAG
 
 # v8js.so links against libnode (which embeds V8); the `nodejs-libs`
 # subpackage provides libnode.so.X without the `node` CLI binary, keeping
