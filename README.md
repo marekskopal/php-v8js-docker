@@ -118,6 +118,8 @@ docker run --rm -p 8080:80 -v "$PWD/app":/var/www/html \
 | Debian    | Built from source via `depot_tools` + Debian clang | **13.9.205.21** (configurable via `V8_VERSION` bake var) |
 | Alpine    | Linked against Alpine's `nodejs-dev` package | Whatever Node ships in the pinned Alpine release (`ALPINE_VERSION`, **3.24** — Node.js 24, V8 **13.6**). The exact version is recorded at `/etc/v8.version` in the image. |
 
+<!-- dockerhub:end — the Docker Hub page shows the README up to here (see .github/workflows/dockerhub-description.yml) -->
+
 ### Validated locally
 
 The following were built end-to-end on a native arm64 host (Apple Silicon)
@@ -360,6 +362,16 @@ which has to be installed on the repository once.
 Secrets required:
 * `DOCKERHUB_USERNAME` — Docker Hub login
 * `DOCKERHUB_TOKEN`    — Docker Hub access token (write:images)
+* `DOCKERHUB_DESCRIPTION_TOKEN` — Docker Hub personal access token with
+  the **Read, Write, Delete** scope, used only by
+  `.github/workflows/dockerhub-description.yml` to update the repository
+  page (Docker Hub's API needs that scope to edit descriptions).
+
+The Docker Hub page is synced from this README on every push to `main` that
+changes it. It gets the part above the `<!-- dockerhub:end -->` marker
+(tags, `zts` notes, quick start, V8 versions) plus a link back to GitHub,
+which keeps it under Docker Hub's 25,000-byte limit. The short description
+comes from the GitHub repository description.
 
 ## Smoke test
 
