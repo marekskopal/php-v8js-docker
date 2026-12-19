@@ -1,0 +1,104 @@
+name: Vulnerability scan
+
+# Scan every published image tag with Trivy and report the findings to the
+# repository's Security → Code scanning page. Report-only: a finding never
+# blocks a publish. Most CVEs come from the upstream php / Debian / Alpine
+# bases, and blocking would also hold back the monthly rebuild that picks up
+# their fixes.
+#
+# Runs after each successful publish, and weekly so new CVEs against
+# unchanged images still show up.
+on:
+  workflow_run:
+    workflows: ['Build and publish']
+    types: [completed]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: docker.io
+  REPO: marekskopal/php-v8js
+  # Trivy itself; v0.77.0 is an immutable GitHub release.
+  TRIVY_VERSION: v0.77.0
+
+jobs:
+  # One scan per bake target, using its first (most specific) tag.
+  targets:
+    # After a build, only when it succeeded and pushed (pull requests don't).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List published tags
+        id: list
+        run: |
+          set -euo pipefail
+          matrix=$(docker buildx bake -f docker-bake.hcl --print 2>/dev/null |
+            jq -c '[.target | to_entries[] | {target: .key, tag: .value.tags[0]}]')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "$matrix" | jq -r '.[] | "\(.target)\t\(.tag)"'
+
+  scan:
+    name: scan (${{ matrix.target }})
+    needs: targets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    steps:
+      # Authenticated pulls: 19 anonymous pulls from shared runner IPs can hit
+      # Docker Hub's rate limit. Trivy reads these credentials.
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Pinned by commit: trivy-action's version tags were force-pushed with
+      # malicious code in March 2026 (CVE-2026-33634). v0.36.0 is an
+      # immutable release. Renovate keeps the pin current.
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # The amd64 and arm64 images are built from the same packages;
+          # scanning one keeps this at 19 jobs instead of 38.
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: ${{ matrix.tag }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          # Only report what an update could fix.
+          ignore-unfixed: true
+          format: sarif
+          output: trivy.sarif
+          limit-severities-for-sarif: true
+          exit-code: '0'
+
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-${{ matrix.target }}
+
+      - name: Summary
+        run: |
+          count=$(jq '[.runs[].results[]] | length' trivy.sarif)
+          echo "${{ matrix.tag }}: ${count} fixable HIGH/CRITICAL finding(s)" | tee -a "$GITHUB_STEP_SUMMARY"
