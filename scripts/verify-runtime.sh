@@ -31,19 +31,38 @@ case "$variant" in
         echo "fpm OK: php-fpm loads v8js"
         ;;
     apache)
+        # BuildKit RUN steps can share the host's network, so the parallel
+        # apache builds (one per PHP version) must not all bind :80. Run
+        # Apache from a throwaway copy of its config, listening on a free
+        # loopback port picked by the kernel.
+        port="$(php -r '$s = stream_socket_server("tcp://127.0.0.1:0"); $n = stream_socket_get_name($s, false); echo substr($n, strrpos($n, ":") + 1);')"
+        conf="$(mktemp -d)/apache2"
+        cp -a /etc/apache2 "$conf"
+        printf 'Listen 127.0.0.1:%s\n' "$port" > "$conf/ports.conf"
+        sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${port}>/" "$conf"/sites-enabled/*.conf
+
         probe=/var/www/html/__v8js_probe.php
         printf '%s\n' '<?php echo (new V8Js())->executeString("6 * 7");' > "$probe"
-        apache2ctl start
+        APACHE_CONFDIR="$conf" apache2ctl start
         out=""
         i=0
         while [ "$i" -lt 20 ]; do
-            out="$(php -r 'echo @file_get_contents("http://127.0.0.1/__v8js_probe.php");' || true)"
+            out="$(PORT="$port" php -r 'echo @file_get_contents("http://127.0.0.1:" . getenv("PORT") . "/__v8js_probe.php");' || true)"
             [ "$out" = "42" ] && break
             i=$((i + 1))
             sleep 0.5
         done
-        apache2ctl stop || true
+        # `apache2ctl stop` only signals Apache; wait (up to 10 s) for it to
+        # exit, which it marks by removing its pid file.
+        pidfile="$(. "$conf/envvars" && echo "$APACHE_PID_FILE")"
+        APACHE_CONFDIR="$conf" apache2ctl stop || true
+        i=0
+        while [ -e "$pidfile" ] && [ "$i" -lt 20 ]; do
+            i=$((i + 1))
+            sleep 0.5
+        done
         rm -f "$probe"
+        rm -rf "$(dirname "$conf")"
         if [ "$out" != "42" ]; then
             echo "FAIL: Apache/mod_php did not run V8Js (got: '$out')" >&2
             exit 1
