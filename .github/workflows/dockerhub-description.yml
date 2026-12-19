@@ -1,0 +1,59 @@
+name: Docker Hub description
+
+# Keep the Docker Hub repository page in sync with the README. The page gets
+# the user-facing part only (everything above the `<!-- dockerhub:end -->`
+# marker: tags, zts notes, quick start, V8 versions) plus a link back here;
+# the build internals below it would push the page past Docker Hub's
+# 25,000-byte limit, where the description gets cut off.
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - .github/workflows/dockerhub-description.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO: marekskopal/php-v8js
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker Hub readme
+        run: |
+          set -euo pipefail
+          marker='<!-- dockerhub:end'
+          if ! grep -q "^$marker" README.md; then
+            echo "::error file=README.md::marker '$marker …-->' not found" >&2
+            exit 1
+          fi
+          # Everything before the marker line, then a pointer to the full README.
+          awk -v m="$marker" 'index($0, m) == 1 { exit } { print }' README.md > dockerhub-readme.md
+          cat >> dockerhub-readme.md <<EOF
+
+          ---
+
+          Build details (V8 toolchain, CI, smoke tests, known limitations) are in
+          the [full README on GitHub](${{ github.server_url }}/${{ github.repository }}#readme).
+          EOF
+          printf 'Docker Hub readme: %s bytes\n' "$(wc -c < dockerhub-readme.md)"
+
+      # Pinned by commit: this step gets a Docker Hub token that can edit the
+      # repository. Renovate keeps the pin current.
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          # A personal access token with the read/write/delete scope, which
+          # the Docker Hub API requires for editing descriptions. The image
+          # push token (DOCKERHUB_TOKEN) normally lacks it.
+          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
+          repository: ${{ env.REPO }}
+          short-description: ${{ github.event.repository.description }}
+          readme-filepath: ./dockerhub-readme.md
+          enable-url-completion: true
