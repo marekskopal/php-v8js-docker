@@ -334,6 +334,29 @@ tags by a separate `manifest` job.
 The monthly rebuild is what picks up PHP patch releases and Debian/Alpine
 security updates; without new commits the images would otherwise go stale.
 
+### Dependency updates (Renovate)
+
+[Renovate](https://docs.renovatebot.com/) (`.github/renovate.json5`) opens
+PRs on Monday mornings; each PR runs the full image build, so updates are
+tested before merging. It tracks:
+
+* GitHub Actions and runner images: minor/patch updates are grouped into one
+  PR, majors get one PR each;
+* the `docker/dockerfile` syntax and `composer:2` images;
+* the version pins in `docker-bake.hcl`, through their `# renovate:`
+  comments: `V8_VERSION` (V8 release tags), `V8JS_REF` (new commits on
+  phpv8/v8js `php8`) and `ALPINE_VERSION`.
+
+Two pins are **held** until v8js supports V8 14
+([v8js#546](https://github.com/phpv8/v8js/issues/546)): V8 stays on 13.x and
+Alpine below 3.25 (its Node 26 is V8 14). Lift both `allowedVersions` rules
+in `renovate.json5` together when that lands. The `php` base images are
+deliberately not tracked: their versions come from the bake matrix, and the
+monthly rebuild pulls their latest patch releases.
+
+Renovate runs as the [Mend Renovate GitHub app](https://github.com/apps/renovate),
+which has to be installed on the repository once.
+
 Secrets required:
 * `DOCKERHUB_USERNAME` — Docker Hub login
 * `DOCKERHUB_TOKEN`    — Docker Hub access token (write:images)

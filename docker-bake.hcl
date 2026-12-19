@@ -17,14 +17,18 @@ variable "REPO"     { default = "marekskopal/php-v8js" }
 # nowhere else (the Dockerfiles declare them without defaults), so a bump is a
 # one-line change. Override any of them for one build with an environment
 # variable of the same name, e.g. `ALPINE_VERSION=3.25 docker buildx bake`.
+# Renovate (.github/renovate.json5) proposes bumps through the
+# `# renovate:` lines; its holds (V8 < 14, Alpine < 3.25) live there too.
 #
 # V8_VERSION must be a four-part release tag (e.g. 13.9.205.21): V8 removed
 # its plain X.Y.Z tags for 13.x, see README "Why 13.9.205.21 on Debian".
+# renovate: datasource=git-tags depName=v8 packageName=https://chromium.googlesource.com/v8/v8.git
 variable "V8_VERSION" { default = "13.9.205.21" }
 
 # Pinned to phpv8/v8js php8 @ 8a39efa3 (PR #545 merge: PHP 8.4 + memory-leak
 # fixes). Bump deliberately, not "latest", so images are reproducible. Must be
 # the full 40-char SHA: install-v8js.sh fetches it directly by commit.
+# renovate: datasource=git-refs depName=v8js packageName=https://github.com/phpv8/v8js currentValue=php8
 variable "V8JS_REF" { default = "8a39efa3cf3b275e402ddf3c4f6b611a5f69a499" }
 
 # Alpine release of the upstream php base. Pinned rather than following the
@@ -32,6 +36,7 @@ variable "V8JS_REF" { default = "8a39efa3cf3b275e402ddf3c4f6b611a5f69a499" }
 # Alpine's nodejs-dev: 3.25 ships Node 26 (V8 14.x), which v8js can't build
 # against yet (phpv8/v8js#546), while 3.24 has Node 24 (V8 13.6). Bump once
 # V8 14 support lands upstream. Published tags stay `<php>-<variant>-alpine`.
+# renovate: datasource=docker depName=alpine
 variable "ALPINE_VERSION" { default = "3.24" }
 
 variable "PLATFORMS" {
