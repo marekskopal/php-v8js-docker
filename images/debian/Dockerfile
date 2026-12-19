@@ -12,10 +12,12 @@ ARG OS_TAG=trixie
 # Keep this in lock-step with the runtime: `cli` for the NTS variants
 # (cli/fpm/apache), `zts` for the thread-safe variant. The bake file sets it.
 ARG BUILDER_VARIANT=cli
-ARG V8_VERSION=13.9.205.21
-# Pinned to the head of phpv8/v8js's php8 branch as of 2026-04-19 (the merge
-# of PR #545: PHP 8.4 deprecation fixes and memory-leak patches).
-ARG V8JS_REF=8a39efa3cf3b275e402ddf3c4f6b611a5f69a499
+# Version pins have no default here: docker-bake.hcl is their single source
+# (V8_VERSION, V8JS_REF), so build with `docker buildx bake`. A plain
+# `docker build` without --build-arg fails fast in build-v8.sh /
+# install-v8js.sh ("V8_VERSION is required" / "V8JS_REF is required").
+ARG V8_VERSION
+ARG V8JS_REF
 ARG V8_PREFIX=/opt/v8
 
 # ---------------------------------------------------------------------------
@@ -114,10 +116,12 @@ COPY --from=ext-builder /usr/local/etc/php/conf.d/v8js.ini /usr/local/etc/php/co
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
-# Verify the assembled runtime actually loads the extension. Catches RPATH /
-# ld.so.conf regressions before the image is pushed.
-RUN php -r 'exit(class_exists("V8Js") ? 0 : 1);' && \
-    composer --version > /dev/null
+# Verify the finished image: full smoke test (starts V8, so it catches RPATH /
+# ld.so.conf / libnode regressions) plus a check of the variant's own SAPI
+# (php-fpm, Apache mod_php). Bind mounts keep the test files out of the image.
+RUN --mount=type=bind,source=tests/smoke.php,target=/tests/smoke.php \
+    --mount=type=bind,source=scripts/verify-runtime.sh,target=/usr/local/bin/verify-runtime.sh \
+    sh /usr/local/bin/verify-runtime.sh "${PHP_VARIANT}"
 
 LABEL org.opencontainers.image.title="php-v8js" \
       org.opencontainers.image.description="PHP ${PHP_VERSION} (${PHP_VARIANT}) on Debian ${OS_TAG} with the v8js extension and Composer 2." \

@@ -287,8 +287,11 @@ exporting the runtime image.
 
 ## Building locally
 
-You need Docker 24+ with buildx. To build all variants for your host
-architecture only:
+You need Docker 24+ with buildx. Build through `docker buildx bake`:
+`docker-bake.hcl` is the only place the version pins (`V8_VERSION`,
+`V8JS_REF`, `ALPINE_VERSION`) are set, so a plain `docker build` of a
+Dockerfile fails unless you pass them as `--build-arg`s. To build all
+variants for your host architecture only:
 
 ```bash
 docker buildx bake --set "*.platform=linux/$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
@@ -343,9 +346,18 @@ Secrets required:
 * JS → PHP object marshalling
 * `V8JsScriptException` propagation from `throw`
 
-It runs during the image build (in both the `ext-builder` and the
-final runtime stage), so a broken extension fails the build instead of
-the deploy.
+It runs twice during the image build, so a broken extension fails the
+build instead of the deploy:
+
+* in the `ext-builder` stage, right after compiling v8js;
+* as the last step of the final image, via `scripts/verify-runtime.sh`.
+  This catches V8 libraries that are missing from or mismatched in the
+  runtime image, and it also checks the variant's own SAPI: for `fpm`,
+  that `php-fpm` accepts its config and loads v8js; for `apache`, that
+  Apache starts and mod_php runs `V8Js` for a real HTTP request.
+
+The test files are bind-mounted for that step and are not left in the
+image.
 
 To run it against a built image:
 

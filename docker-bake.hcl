@@ -13,6 +13,13 @@
 
 variable "REGISTRY" { default = "docker.io" }
 variable "REPO"     { default = "marekskopal/php-v8js" }
+# Version pins: V8_VERSION, V8JS_REF and ALPINE_VERSION are set here and
+# nowhere else (the Dockerfiles declare them without defaults), so a bump is a
+# one-line change. Override any of them for one build with an environment
+# variable of the same name, e.g. `ALPINE_VERSION=3.25 docker buildx bake`.
+#
+# V8_VERSION must be a four-part release tag (e.g. 13.9.205.21): V8 removed
+# its plain X.Y.Z tags for 13.x, see README "Why 13.9.205.21 on Debian".
 variable "V8_VERSION" { default = "13.9.205.21" }
 
 # Pinned to phpv8/v8js php8 @ 8a39efa3 (PR #545 merge: PHP 8.4 + memory-leak
